@@ -17,6 +17,8 @@ import hashlib
 import hmac
 import io
 import json
+import mimetypes
+import os
 import re
 import secrets
 from urllib.parse import quote
@@ -27,9 +29,13 @@ from frappe.utils import cstr, flt, format_datetime, formatdate, fmt_money, get_
 from markupsafe import Markup, escape
 
 SIGNATURE_DOCTYPE = "HW Document Signature"
+PROFILE_SIGN_DOCTYPE = "Profile Sign"
 SIGNED_DOCTYPES = ("Sales Invoice", "Quotation")
 TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 ALGORITHM = "HMAC-SHA256"
+
+# Every user must have an active Profile Sign before validating a document.
+REQUIRE_PROFILE_SIGN = True
 
 
 # ---------------------------------------------------------------------------
@@ -151,6 +157,117 @@ def _snapshot_values(doc) -> dict:
 	}
 
 
+def get_profile_sign(user=None):
+	"""Return the active Profile Sign record of a user, if any."""
+	user = user or frappe.session.user
+
+	name = frappe.db.get_value(
+		PROFILE_SIGN_DOCTYPE,
+		{"user": user, "is_active": 1},
+		"name",
+	)
+
+	return frappe.get_doc(PROFILE_SIGN_DOCTYPE, name) if name else None
+
+
+def require_profile_sign(user=None):
+	"""Return the active Profile Sign of ``user`` or stop the validation."""
+	user = user or frappe.session.user
+	profile = get_profile_sign(user)
+
+	if not profile:
+		frappe.throw(
+			_(
+				"Aucune signature active n'est définie pour l'utilisateur {0}. "
+				"Créez une fiche « Profile Sign » avec une image de signature "
+				"avant de valider des documents."
+			).format(user)
+		)
+
+	if not profile.signature_image:
+		frappe.throw(
+			_(
+				"La fiche « Profile Sign » de l'utilisateur {0} ne contient "
+				"aucune image de signature."
+			).format(user)
+		)
+
+	return profile
+
+
+def signer_image_data_uri(file_url) -> str:
+	"""Return a signature image as a data URI.
+
+	The image is often uploaded as a private file, which the public verification
+	page and the PDF renderer cannot load. Embedding the file contents makes the
+	signature display independent from file permissions.
+	"""
+	file_url = cstr(file_url)
+	if not file_url:
+		return ""
+
+	if file_url.startswith("data:"):
+		return file_url
+
+	if file_url.startswith("/private/files/"):
+		root = frappe.get_site_path("private", "files")
+		relative_path = file_url[len("/private/files/") :]
+	elif file_url.startswith("/files/"):
+		root = frappe.get_site_path("public", "files")
+		relative_path = file_url[len("/files/") :]
+	else:
+		return ""
+
+	root = os.path.realpath(root)
+	path = os.path.realpath(os.path.join(root, relative_path))
+
+	if not path.startswith(root + os.sep):
+		return ""
+
+	try:
+		with open(path, "rb") as handle:
+			content = handle.read()
+	except OSError:
+		return ""
+
+	mime_type = mimetypes.guess_type(path)[0] or "image/png"
+	return f"data:{mime_type};base64,{base64.b64encode(content).decode('ascii')}"
+
+
+def signer_snapshot(doc, user=None) -> dict:
+	"""Values of the validating user's signature, stored on the record.
+
+	Only a validated (submitted) document carries a user signature. Drafts
+	keep the fields empty.
+	"""
+	if (doc.get("docstatus") or 0) != 1:
+		return {
+			"profile_sign": None,
+			"signer_full_name": None,
+			"signer_designation": None,
+			"signer_image": None,
+		}
+
+	user = user or doc.get("modified_by") or frappe.session.user
+	profile = get_profile_sign(user)
+
+	if profile:
+		full_name = profile.full_name or profile.user
+		designation = profile.designation
+		image = profile.signature_image
+	else:
+		full_name = frappe.db.get_value("User", user, "full_name") or user
+		designation = None
+		image = None
+
+	return {
+		"profile_sign": profile.name if profile else None,
+		"signer_full_name": full_name,
+		"signer_designation": designation,
+		"signer_image": image,
+	}
+
+
 def get_signature(doctype: str, name: str):
 	"""Return the signature record for a document, if any."""
 	sig_name = frappe.db.get_value(
@@ -165,7 +282,7 @@ def get_signature(doctype: str, name: str):
 	return frappe.get_doc(SIGNATURE_DOCTYPE, sig_name)
 
 
-def _create_signature(doc, payload: str):
+def _create_signature(doc, payload: str, signer_user=None):
 	values = {
 		"doctype": SIGNATURE_DOCTYPE,
 		"reference_type": doc.doctype,
@@ -179,6 +296,7 @@ def _create_signature(doc, payload: str):
 		"signed_by": frappe.session.user,
 		"status": "Active",
 		**_snapshot_values(doc),
+		**signer_snapshot(doc, signer_user),
 	}
 
 	sig = frappe.get_doc(values)
@@ -196,7 +314,7 @@ def _create_signature(doc, payload: str):
 	return sig
 
 
-def _refresh_signature(sig, doc, payload: str):
+def _refresh_signature(sig, doc, payload: str, signer_user=None):
 	"""Refresh a signature for a draft (or at submit time).
 
 	The verification code is rotated so an old QR code printed from an older
@@ -209,7 +327,9 @@ def _refresh_signature(sig, doc, payload: str):
 	sig.signed_by = frappe.session.user
 	sig.status = "Active"
 
-	for fieldname, value in _snapshot_values(doc).items():
+	values = {**_snapshot_values(doc), **signer_snapshot(doc, signer_user)}
+
+	for fieldname, value in values.items():
 		sig.set(fieldname, value)
 
 	sig.flags.ignore_permissions = True
@@ -217,7 +337,7 @@ def _refresh_signature(sig, doc, payload: str):
 	return sig
 
 
-def ensure_signature(doc, refresh: bool = False, force: bool = False):
+def ensure_signature(doc, refresh: bool = False, force: bool = False, signer_user=None):
 	"""Create the signature for ``doc`` if needed and return it.
 
 	``refresh`` is used for drafts and when printing them. It must never be
@@ -240,17 +360,17 @@ def ensure_signature(doc, refresh: bool = False, force: bool = False):
 			# deleted. Frappe may reuse a document name afterwards, so the
 			# record is revived for the new document instead of blocking it
 			# (``reference_key`` is unique).
-			return _refresh_signature(sig, doc, payload)
+			return _refresh_signature(sig, doc, payload, signer_user)
 
 		content_changed = not hmac.compare_digest(sig.signature_hash or "", compute_hash(payload))
 		docstatus_changed = (sig.document_docstatus or 0) != (doc.docstatus or 0)
 
 		if force or (refresh and (content_changed or docstatus_changed)):
-			return _refresh_signature(sig, doc, payload)
+			return _refresh_signature(sig, doc, payload, signer_user)
 
 		return sig
 
-	return _create_signature(doc, payload)
+	return _create_signature(doc, payload, signer_user)
 
 
 def revoke_signature(doc):
@@ -271,7 +391,11 @@ def revoke_signature(doc):
 
 
 def on_submit(doc, method=None):
-	ensure_signature(doc, refresh=True, force=True)
+	user = frappe.session.user
+	if REQUIRE_PROFILE_SIGN:
+		require_profile_sign(user)
+
+	ensure_signature(doc, refresh=True, force=True, signer_user=user)
 
 
 def before_print(doc, method=None, print_settings=None):
@@ -333,32 +457,79 @@ def verification_block_html(doc) -> str:
 	signed_on = escape(format_datetime(sig.signed_on, "dd/MM/yyyy HH:mm") or "")
 	url_display = escape(url)
 
+	signer_name = escape(sig.get("signer_full_name") or "")
+	signer_designation = escape(sig.get("signer_designation") or "")
+	signer_image = escape(signer_image_data_uri(sig.get("signer_image")))
+
+	if signer_name:
+		image_html = (
+			f'<img src="{signer_image}" alt="Signature de l\'utilisateur" '
+			'style="display: block; max-width: 160px; max-height: 60px; margin: 0 auto 4px;">'
+			if signer_image
+			else ""
+		)
+		designation_html = (
+			f'<div style="font-size: 9px; color: #4b5563;">{signer_designation}</div>'
+			if signer_designation
+			else ""
+		)
+		signer_block = f"""
+			<td style="width: 38%; vertical-align: middle; border-left: 1px solid #e5e7eb; padding-left: 12px; text-align: center;">
+				<div style="font-size: 8px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px;">
+					Signature
+				</div>
+				{image_html}
+				<div style="font-size: 10px; font-weight: 700; color: #111827;">{signer_name}</div>
+				{designation_html}
+				<div style="font-size: 8px; color: #6b7280; margin-top: 3px;">
+					Signé électroniquement le {signed_on}
+				</div>
+			</td>
+		"""
+	else:
+		unsigned_label = (
+			"Signature utilisateur non disponible"
+			if (doc.docstatus or 0) == 1
+			else "Document non validé<br>aucune signature utilisateur"
+		)
+		signer_block = f"""
+			<td style="width: 38%; vertical-align: middle; border-left: 1px solid #e5e7eb; padding-left: 12px; text-align: center; font-size: 9px; color: #9ca3af;">
+				{unsigned_label}
+			</td>
+		"""
+
 	html = f"""
 	<div class="hw-doc-signature" style="margin-top: 16px; padding-top: 10px; border-top: 1px solid #d1d5db; page-break-inside: avoid;">
-		<table style="width: 100%; border-collapse: collapse;">
+		<table style="width: 100%; border-collapse: collapse; font-family: Arial, Helvetica, sans-serif;">
 			<tr>
-				<td style="width: 100px; vertical-align: middle; padding-right: 10px;">
-					<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
+				<td style="width: 62%; vertical-align: middle; padding-right: 12px;">
+					<table style="width: 100%; border-collapse: collapse;">
+						<tr>
+							<td style="width: 100px; vertical-align: middle; padding-right: 10px;">
+								<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
+							</td>
+							<td style="vertical-align: middle; font-size: 9px; line-height: 1.4; color: #374151;">
+								<div style="font-size: 10px; font-weight: 700; color: #111827; margin-bottom: 2px;">
+									DOCUMENT SIGNÉ NUMÉRIQUEMENT
+								</div>
+								<div>Scannez ce QR code pour vérifier l'authenticité de ce document.</div>
+								<div style="margin-top: 3px; word-break: break-all;">
+									<span style="color: #6b7280;">Lien :</span>
+									<a href="{url_display}" style="color: #1d4ed8; text-decoration: none;">{url_display}</a>
+								</div>
+								<div>
+									<span style="color: #6b7280;">Code :</span>
+									<span style="font-family: monospace;">{code}</span>
+								</div>
+								<div>
+									<span style="color: #6b7280;">Empreinte :</span>
+									<span style="font-family: monospace;">{fingerprint}</span>
+								</div>
+							</td>
+						</tr>
+					</table>
 				</td>
-				<td style="vertical-align: middle; font-family: Arial, Helvetica, sans-serif; font-size: 9px; line-height: 1.4; color: #374151;">
-					<div style="font-size: 10px; font-weight: 700; color: #111827; margin-bottom: 2px;">
-						DOCUMENT SIGNÉ NUMÉRIQUEMENT
-					</div>
-					<div>Scannez ce QR code pour vérifier l'authenticité de ce document.</div>
-					<div style="margin-top: 3px; word-break: break-all;">
-						<span style="color: #6b7280;">Lien :</span>
-						<a href="{url_display}" style="color: #1d4ed8; text-decoration: none;">{url_display}</a>
-					</div>
-					<div>
-						<span style="color: #6b7280;">Code :</span>
-						<span style="font-family: monospace;">{code}</span>
-					</div>
-					<div>
-						<span style="color: #6b7280;">Empreinte :</span>
-						<span style="font-family: monospace;">{fingerprint}</span>
-						<span style="color: #6b7280; margin-left: 8px;">Signé le {signed_on}</span>
-					</div>
-				</td>
+				{signer_block}
 			</tr>
 		</table>
 	</div>
@@ -391,6 +562,9 @@ def _base_result(sig) -> dict:
 		"signed_on": cstr(sig.signed_on),
 		"signed_on_display": format_datetime(sig.signed_on, "dd/MM/yyyy HH:mm") if sig.signed_on else "",
 		"signed_by": sig.signed_by or "",
+		"signer_full_name": sig.get("signer_full_name") or "",
+		"signer_designation": sig.get("signer_designation") or "",
+		"signer_image": signer_image_data_uri(sig.get("signer_image")),
 		"fingerprint": (sig.signature_hash or "")[:16].upper(),
 		"algorithm": sig.algorithm or ALGORITHM,
 		"document_docstatus": sig.document_docstatus,
@@ -487,5 +661,9 @@ def get_document_signature(doctype: str, name: str) -> dict:
 		"fingerprint": (sig.signature_hash or "")[:16].upper(),
 		"algorithm": sig.algorithm or ALGORITHM,
 		"signed_on": format_datetime(sig.signed_on, "dd/MM/yyyy HH:mm") if sig.signed_on else "",
+		"signed_by": sig.signed_by or "",
+		"signer_full_name": sig.get("signer_full_name") or "",
+		"signer_designation": sig.get("signer_designation") or "",
+		"signer_image": sig.get("signer_image") or "",
 		"status": sig.status,
 	}

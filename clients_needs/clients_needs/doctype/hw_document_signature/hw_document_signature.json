@@ -12,6 +12,12 @@
   "column_break_header",
   "signed_on",
   "signed_by",
+  "section_break_signer",
+  "profile_sign",
+  "signer_full_name",
+  "signer_designation",
+  "column_break_signer",
+  "signer_image",
   "section_break_document",
   "company",
   "customer",
@@ -83,6 +89,40 @@
    "fieldtype": "Link",
    "label": "Signé par",
    "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_signer",
+   "fieldtype": "Section Break",
+   "label": "Signataire"
+  },
+  {
+   "fieldname": "profile_sign",
+   "fieldtype": "Link",
+   "label": "Fiche de signature",
+   "options": "Profile Sign",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signer_full_name",
+   "fieldtype": "Data",
+   "label": "Nom du signataire",
+   "read_only": 1
+  },
+  {
+   "fieldname": "signer_designation",
+   "fieldtype": "Data",
+   "label": "Fonction du signataire",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_signer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "signer_image",
+   "fieldtype": "Attach Image",
+   "label": "Image de signature",
    "read_only": 1
   },
   {
@@ -180,7 +220,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-07 16:00:00.000000",
+ "modified": "2026-12-07 20:30:00.000000",
  "modified_by": "Administrator",
  "module": "Clients needs",
  "name": "HW Document Signature",

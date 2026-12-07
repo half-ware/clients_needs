@@ -280,6 +280,23 @@
 					<dt>{{ _("Statut") }}</dt>
 					<dd>{{ result.document_status|e }}</dd>
 				</div>
+				{% if result.signer_full_name %}
+					<div>
+						<dt>{{ _("Signataire") }}</dt>
+						<dd>
+							{{ result.signer_full_name|e }}{% if result.signer_designation %} — {{ result.signer_designation|e }}{% endif %}
+						</dd>
+					</div>
+				{% endif %}
+				{% if result.signer_image %}
+					<div>
+						<dt>{{ _("Signature") }}</dt>
+						<dd>
+							<img src="{{ result.signer_image|e }}" alt="{{ _('Signature') }}"
+								style="display:block;max-width:180px;max-height:70px;">
+						</dd>
+					</div>
+				{% endif %}
 				{% if result.signed_on_display %}
 					<div>
 						<dt>{{ _("Signé le") }}</dt>
