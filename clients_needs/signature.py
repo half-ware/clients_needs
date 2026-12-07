@@ -454,7 +454,6 @@ def verification_block_html(doc) -> str:
 	qr = generate_qr_svg_data_uri(url)
 	code = escape(sig.verification_code)
 	fingerprint = escape((sig.signature_hash or "")[:16].upper())
-	signed_on = escape(format_datetime(sig.signed_on, "dd/MM/yyyy HH:mm") or "")
 	url_display = escape(url)
 
 	signer_name = escape(sig.get("signer_full_name") or "")
@@ -464,7 +463,7 @@ def verification_block_html(doc) -> str:
 	if signer_name:
 		image_html = (
 			f'<img src="{signer_image}" alt="Signature de l\'utilisateur" '
-			'style="display: inline-block; max-width: 200px; max-height: 70px; margin-bottom: 4px;">'
+			'style="display: inline-block; max-width: 200px; max-height: 120px; margin-bottom: 4px;">'
 			if signer_image
 			else ""
 		)
@@ -478,9 +477,6 @@ def verification_block_html(doc) -> str:
 				{image_html}
 				<div style="font-size: 11px; font-weight: 700; color: #111827;">{signer_name}</div>
 				{designation_html}
-				<div style="font-size: 8px; color: #6b7280; margin-top: 2px;">
-					Signé électroniquement le {signed_on}
-				</div>
 			</div>
 		"""
 	else:

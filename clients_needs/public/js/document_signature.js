@@ -68,7 +68,7 @@ frappe.provide("clients_needs.signature");
 									${data.signer_image ? `
 										<p style="margin-bottom:6px;">
 											<img src="${escape(data.signer_image)}" alt="${__("Signature")}"
-												style="max-width:160px;max-height:60px;display:block;">
+												style="max-width:160px;max-height:120px;display:block;">
 										</p>
 									` : ""}
 									<p style="margin-bottom:6px;">
