@@ -65,16 +65,16 @@ frappe.provide("clients_needs.signature");
 									<strong>${__("Signé le")} :</strong> ${escape(data.signed_on || "")}
 								</p>
 								${data.signer_full_name ? `
-									<p style="margin-bottom:6px;">
-										<strong>${__("Signataire")} :</strong>
-										${escape(data.signer_full_name)}${data.signer_designation ? " — " + escape(data.signer_designation) : ""}
-									</p>
 									${data.signer_image ? `
 										<p style="margin-bottom:6px;">
 											<img src="${escape(data.signer_image)}" alt="${__("Signature")}"
 												style="max-width:160px;max-height:60px;display:block;">
 										</p>
 									` : ""}
+									<p style="margin-bottom:6px;">
+										<strong>${__("Signataire")} :</strong>
+										${escape(data.signer_full_name)}${data.signer_designation ? " — " + escape(data.signer_designation) : ""}
+									</p>
 								` : ""}
 								<p style="margin-bottom:0;">
 									<strong>${__("Algorithme")} :</strong> ${escape(data.algorithm)}

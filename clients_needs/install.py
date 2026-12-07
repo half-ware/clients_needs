@@ -83,6 +83,18 @@ def ensure_signature_print_formats():
 	frappe.clear_cache()
 
 
+def _is_signature_block(field: dict) -> bool:
+	"""Return True for any field that renders the verification block.
+
+	Older versions used a different fieldname, and a block may also have been
+	added manually in the print format builder. Matching the helper itself
+	guarantees that rebuilding the format never stacks duplicate blocks.
+	"""
+	return field.get("fieldname") == SIGNATURE_FIELDNAME or "hw_verification_block" in (
+		field.get("html") or ""
+	)
+
+
 def build_signed_format_data(source) -> str | None:
 	layout = frappe.parse_json(source.format_data) if source.format_data else None
 
@@ -95,7 +107,7 @@ def build_signed_format_data(source) -> str | None:
 			column["fields"] = [
 				field
 				for field in column.get("fields") or []
-				if field.get("fieldname") != SIGNATURE_FIELDNAME
+				if not _is_signature_block(field)
 			]
 
 	layout["sections"].append(

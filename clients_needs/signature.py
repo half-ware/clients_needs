@@ -464,7 +464,7 @@ def verification_block_html(doc) -> str:
 	if signer_name:
 		image_html = (
 			f'<img src="{signer_image}" alt="Signature de l\'utilisateur" '
-			'style="display: block; max-width: 160px; max-height: 60px; margin: 0 auto 4px;">'
+			'style="display: inline-block; max-width: 200px; max-height: 70px; margin-bottom: 4px;">'
 			if signer_image
 			else ""
 		)
@@ -473,63 +473,54 @@ def verification_block_html(doc) -> str:
 			if signer_designation
 			else ""
 		)
-		signer_block = f"""
-			<td style="width: 38%; vertical-align: middle; border-left: 1px solid #e5e7eb; padding-left: 12px; text-align: center;">
-				<div style="font-size: 8px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 5px;">
-					Signature
-				</div>
+		signature_header = f"""
+			<div style="text-align: center; margin-bottom: 12px;">
 				{image_html}
-				<div style="font-size: 10px; font-weight: 700; color: #111827;">{signer_name}</div>
+				<div style="font-size: 11px; font-weight: 700; color: #111827;">{signer_name}</div>
 				{designation_html}
-				<div style="font-size: 8px; color: #6b7280; margin-top: 3px;">
+				<div style="font-size: 8px; color: #6b7280; margin-top: 2px;">
 					Signé électroniquement le {signed_on}
 				</div>
-			</td>
+			</div>
 		"""
 	else:
 		unsigned_label = (
 			"Signature utilisateur non disponible"
 			if (doc.docstatus or 0) == 1
-			else "Document non validé<br>aucune signature utilisateur"
+			else "Document non validé — aucune signature utilisateur"
 		)
-		signer_block = f"""
-			<td style="width: 38%; vertical-align: middle; border-left: 1px solid #e5e7eb; padding-left: 12px; text-align: center; font-size: 9px; color: #9ca3af;">
+		signature_header = f"""
+			<div style="text-align: center; margin-bottom: 10px; font-size: 9px; color: #9ca3af;">
 				{unsigned_label}
-			</td>
+			</div>
 		"""
 
 	html = f"""
-	<div class="hw-doc-signature" style="margin-top: 16px; padding-top: 10px; border-top: 1px solid #d1d5db; page-break-inside: avoid;">
-		<table style="width: 100%; border-collapse: collapse; font-family: Arial, Helvetica, sans-serif;">
+	<div class="hw-doc-signature" style="margin-top: 16px; padding-top: 10px; border-top: 1px solid #d1d5db; page-break-inside: avoid; font-family: Arial, Helvetica, sans-serif;">
+		{signature_header}
+		<table style="width: 100%; border-collapse: collapse;">
 			<tr>
-				<td style="width: 62%; vertical-align: middle; padding-right: 12px;">
-					<table style="width: 100%; border-collapse: collapse;">
-						<tr>
-							<td style="width: 100px; vertical-align: middle; padding-right: 10px;">
-								<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
-							</td>
-							<td style="vertical-align: middle; font-size: 9px; line-height: 1.4; color: #374151;">
-								<div style="font-size: 10px; font-weight: 700; color: #111827; margin-bottom: 2px;">
-									DOCUMENT SIGNÉ NUMÉRIQUEMENT
-								</div>
-								<div>Scannez ce QR code pour vérifier l'authenticité de ce document.</div>
-								<div style="margin-top: 3px; word-break: break-all;">
-									<span style="color: #6b7280;">Lien :</span>
-									<a href="{url_display}" style="color: #1d4ed8; text-decoration: none;">{url_display}</a>
-								</div>
-								<div>
-									<span style="color: #6b7280;">Code :</span>
-									<span style="font-family: monospace;">{code}</span>
-								</div>
-								<div>
-									<span style="color: #6b7280;">Empreinte :</span>
-									<span style="font-family: monospace;">{fingerprint}</span>
-								</div>
-							</td>
-						</tr>
-					</table>
+				<td style="width: 100px; vertical-align: middle; padding-right: 10px;">
+					<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
 				</td>
-				{signer_block}
+				<td style="vertical-align: middle; font-size: 9px; line-height: 1.4; color: #374151;">
+					<div style="font-size: 10px; font-weight: 700; color: #111827; margin-bottom: 2px;">
+						DOCUMENT SIGNÉ NUMÉRIQUEMENT
+					</div>
+					<div>Scannez ce QR code pour vérifier l'authenticité de ce document.</div>
+					<div style="margin-top: 3px; word-break: break-all;">
+						<span style="color: #6b7280;">Lien :</span>
+						<a href="{url_display}" style="color: #1d4ed8; text-decoration: none;">{url_display}</a>
+					</div>
+					<div>
+						<span style="color: #6b7280;">Code :</span>
+						<span style="font-family: monospace;">{code}</span>
+					</div>
+					<div>
+						<span style="color: #6b7280;">Empreinte :</span>
+						<span style="font-family: monospace;">{fingerprint}</span>
+					</div>
+				</td>
 			</tr>
 		</table>
 	</div>
