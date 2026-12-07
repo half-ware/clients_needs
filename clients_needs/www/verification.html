@@ -1,0 +1,326 @@
+{% extends "templates/web.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block page_content %}
+<style>
+	.hw-verify {
+		max-width: 720px;
+		margin: 0 auto;
+		color: #1f2937;
+		font-size: 14px;
+		line-height: 1.55;
+	}
+	.hw-verify h1 {
+		font-size: 25px;
+		font-weight: 700;
+		margin: 0 0 4px;
+	}
+	.hw-verify .hw-verify-subtitle {
+		color: #6b7280;
+		margin-bottom: 22px;
+	}
+	.hw-verify-banner {
+		display: flex;
+		gap: 13px;
+		align-items: flex-start;
+		padding: 16px 18px;
+		border-radius: 10px;
+		border: 1px solid transparent;
+		margin-bottom: 20px;
+	}
+	.hw-verify-banner .hw-verify-icon {
+		flex: 0 0 34px;
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: 19px;
+		font-weight: 700;
+		color: #fff;
+	}
+	.hw-verify-banner strong {
+		display: block;
+		font-size: 16px;
+		margin-bottom: 3px;
+	}
+	.hw-verify-valid {
+		background: #ecfdf5;
+		border-color: #a7f3d0;
+	}
+	.hw-verify-valid .hw-verify-icon { background: #059669; }
+	.hw-verify-valid strong { color: #065f46; }
+
+	.hw-verify-warning {
+		background: #fffbeb;
+		border-color: #fde68a;
+	}
+	.hw-verify-warning .hw-verify-icon { background: #d97706; }
+	.hw-verify-warning strong { color: #92400e; }
+
+	.hw-verify-danger {
+		background: #fef2f2;
+		border-color: #fecaca;
+	}
+	.hw-verify-danger .hw-verify-icon { background: #dc2626; }
+	.hw-verify-danger strong { color: #991b1b; }
+
+	.hw-verify-neutral {
+		background: #f3f4f6;
+		border-color: #e5e7eb;
+	}
+	.hw-verify-neutral .hw-verify-icon { background: #6b7280; }
+	.hw-verify-neutral strong { color: #374151; }
+
+	.hw-verify-card {
+		border: 1px solid #e5e7eb;
+		border-radius: 10px;
+		overflow: hidden;
+		margin-bottom: 22px;
+	}
+	.hw-verify-card-title {
+		background: #f9fafb;
+		border-bottom: 1px solid #e5e7eb;
+		padding: 10px 16px;
+		font-weight: 700;
+		font-size: 13px;
+		text-transform: uppercase;
+		letter-spacing: .04em;
+		color: #4b5563;
+	}
+	.hw-verify-details {
+		margin: 0;
+		padding: 4px 16px;
+	}
+	.hw-verify-details div {
+		display: flex;
+		justify-content: space-between;
+		gap: 20px;
+		padding: 8px 0;
+		border-bottom: 1px solid #f3f4f6;
+	}
+	.hw-verify-details div:last-child { border-bottom: 0; }
+	.hw-verify-details dt {
+		color: #6b7280;
+		font-weight: 500;
+		flex: 0 0 auto;
+	}
+	.hw-verify-details dd {
+		margin: 0;
+		text-align: right;
+		font-weight: 600;
+		word-break: break-word;
+	}
+	.hw-verify-details .hw-mono {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		font-size: 12px;
+		font-weight: 500;
+		color: #374151;
+	}
+	.hw-verify-form {
+		background: #f9fafb;
+		border: 1px solid #e5e7eb;
+		border-radius: 10px;
+		padding: 16px;
+	}
+	.hw-verify-form label {
+		display: block;
+		font-weight: 600;
+		margin-bottom: 7px;
+	}
+	.hw-verify-form-row {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.hw-verify-form input {
+		flex: 1 1 240px;
+		min-width: 0;
+		padding: 9px 12px;
+		border: 1px solid #d1d5db;
+		border-radius: 7px;
+		font-size: 14px;
+		font-family: inherit;
+	}
+	.hw-verify-form button {
+		padding: 9px 18px;
+		border: 0;
+		border-radius: 7px;
+		background: #1d4ed8;
+		color: #fff;
+		font-size: 14px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.hw-verify-form button:hover { background: #1e40af; }
+	.hw-verify-help {
+		color: #6b7280;
+		font-size: 12px;
+		margin: 8px 0 0;
+	}
+	@media (max-width: 500px) {
+		.hw-verify-details div { flex-direction: column; gap: 1px; }
+		.hw-verify-details dd { text-align: left; }
+	}
+</style>
+
+<div class="hw-verify">
+	<h1>{{ title }}</h1>
+	<p class="hw-verify-subtitle">
+		{{ _("Scannez le QR code imprimé sur une facture ou un devis pour contrôler son authenticité.") }}
+	</p>
+
+	{% if result.status == "no_code" %}
+		<div class="hw-verify-banner hw-verify-neutral">
+			<div class="hw-verify-icon">?</div>
+			<div>
+				<strong>{{ _("Code de vérification manquant") }}</strong>
+				<span>{{ _("Saisissez le code de vérification figurant sous le QR code du document.") }}</span>
+			</div>
+		</div>
+	{% elif result.status == "invalid" %}
+		<div class="hw-verify-banner hw-verify-danger">
+			<div class="hw-verify-icon">!</div>
+			<div>
+				<strong>{{ _("Code de vérification invalide") }}</strong>
+				<span>{{ _("Aucun document signé ne correspond à ce code. Le document ou le lien a peut-être été falsifié.") }}</span>
+			</div>
+		</div>
+	{% elif result.status == "missing" %}
+		<div class="hw-verify-banner hw-verify-neutral">
+			<div class="hw-verify-icon">?</div>
+			<div>
+				<strong>{{ _("Document introuvable") }}</strong>
+				<span>{{ _("La signature existe, mais le document correspondant a été supprimé.") }}</span>
+			</div>
+		</div>
+	{% elif result.status == "revoked" %}
+		<div class="hw-verify-banner hw-verify-warning">
+			<div class="hw-verify-icon">!</div>
+			<div>
+				<strong>{{ _("Signature révoquée") }}</strong>
+				<span>{{ _("Cette signature n'est plus valide. Le document a été supprimé ou révoqué.") }}</span>
+			</div>
+		</div>
+	{% elif result.status == "modified" %}
+		<div class="hw-verify-banner hw-verify-danger">
+			<div class="hw-verify-icon">✕</div>
+			<div>
+				<strong>{{ _("Document modifié : signature non valide") }}</strong>
+				<span>{{ _("Les données actuelles du document ne correspondent plus à celles qui ont été signées.") }}</span>
+			</div>
+		</div>
+	{% elif result.status == "valid" %}
+		{% if result.is_cancelled %}
+			<div class="hw-verify-banner hw-verify-warning">
+				<div class="hw-verify-icon">!</div>
+				<div>
+					<strong>{{ _("Document authentique, mais annulé") }}</strong>
+					<span>{{ _("La signature est valide, mais ce document a été annulé dans le système.") }}</span>
+				</div>
+			</div>
+		{% elif result.is_draft %}
+			<div class="hw-verify-banner hw-verify-warning">
+				<div class="hw-verify-icon">i</div>
+				<div>
+					<strong>{{ _("Document authentique (brouillon)") }}</strong>
+					<span>{{ _("La signature est valide, mais ce document n'a pas encore été validé.") }}</span>
+				</div>
+			</div>
+		{% else %}
+			<div class="hw-verify-banner hw-verify-valid">
+				<div class="hw-verify-icon">✓</div>
+				<div>
+					<strong>{{ _("Document authentique") }}</strong>
+					<span>{{ _("L'empreinte numérique du document correspond à la signature enregistrée.") }}</span>
+				</div>
+			</div>
+		{% endif %}
+	{% endif %}
+
+	{% if result.document_name %}
+		<div class="hw-verify-card">
+			<div class="hw-verify-card-title">{{ _("Document vérifié") }}</div>
+			<dl class="hw-verify-details">
+				<div>
+					<dt>{{ _("Type de document") }}</dt>
+					<dd>{{ result.document_type_label|e }}</dd>
+				</div>
+				<div>
+					<dt>{{ _("Numéro") }}</dt>
+					<dd>{{ result.document_name|e }}</dd>
+				</div>
+				{% if result.company %}
+					<div>
+						<dt>{{ _("Société") }}</dt>
+						<dd>{{ result.company|e }}</dd>
+					</div>
+				{% endif %}
+				{% if result.customer_name %}
+					<div>
+						<dt>{{ _("Client") }}</dt>
+						<dd>{{ result.customer_name|e }}</dd>
+					</div>
+				{% endif %}
+				{% if result.document_date_display %}
+					<div>
+						<dt>{{ _("Date du document") }}</dt>
+						<dd>{{ result.document_date_display|e }}</dd>
+					</div>
+				{% endif %}
+				{% if result.grand_total_display %}
+					<div>
+						<dt>{{ _("Total TTC") }}</dt>
+						<dd>{{ result.grand_total_display|e }}</dd>
+					</div>
+				{% endif %}
+				<div>
+					<dt>{{ _("Statut") }}</dt>
+					<dd>{{ result.document_status|e }}</dd>
+				</div>
+				{% if result.signed_on_display %}
+					<div>
+						<dt>{{ _("Signé le") }}</dt>
+						<dd>{{ result.signed_on_display|e }}</dd>
+					</div>
+				{% endif %}
+				{% if result.fingerprint %}
+					<div>
+						<dt>{{ _("Empreinte") }}</dt>
+						<dd class="hw-mono">{{ result.fingerprint|e }}…</dd>
+					</div>
+				{% endif %}
+				{% if result.algorithm %}
+					<div>
+						<dt>{{ _("Algorithme") }}</dt>
+						<dd class="hw-mono">{{ result.algorithm|e }}</dd>
+					</div>
+				{% endif %}
+			</dl>
+		</div>
+	{% endif %}
+
+	<form class="hw-verify-form" method="get" action="/verification">
+		<label for="hw-verification-code">{{ _("Vérifier un autre document") }}</label>
+		<div class="hw-verify-form-row">
+			<input
+				id="hw-verification-code"
+				name="code"
+				type="text"
+				value="{{ code|e }}"
+				placeholder="{{ _('Saisissez le code de vérification…') }}"
+				autocomplete="off"
+				autocapitalize="off"
+				spellcheck="false"
+				required
+			>
+			<button type="submit">{{ _("Vérifier") }}</button>
+		</div>
+		<p class="hw-verify-help">
+			{{ _("Le code figure sous le QR code imprimé sur le document.") }}
+		</p>
+	</form>
+</div>
+{% endblock %}
