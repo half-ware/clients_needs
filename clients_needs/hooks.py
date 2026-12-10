@@ -29,6 +29,7 @@ jinja = {
 doctype_js = {
 	"Sales Invoice": "public/js/document_signature.js",
 	"Quotation": "public/js/document_signature.js",
+	"Travel Request": "public/js/document_signature.js",
 }
 
 doc_events = {
@@ -38,6 +39,11 @@ doc_events = {
 		"on_trash": "clients_needs.signature.on_trash",
 	},
 	"Quotation": {
+		"on_submit": "clients_needs.signature.on_submit",
+		"before_print": "clients_needs.signature.before_print",
+		"on_trash": "clients_needs.signature.on_trash",
+	},
+	"Travel Request": {
 		"on_submit": "clients_needs.signature.on_submit",
 		"before_print": "clients_needs.signature.before_print",
 		"on_trash": "clients_needs.signature.on_trash",

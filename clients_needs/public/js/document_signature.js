@@ -111,4 +111,8 @@ frappe.provide("clients_needs.signature");
 	frappe.ui.form.on("Quotation", {
 		refresh: add_signature_button,
 	});
+
+	frappe.ui.form.on("Travel Request", {
+		refresh: add_signature_button,
+	});
 })();

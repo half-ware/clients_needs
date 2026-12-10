@@ -260,7 +260,7 @@
 				{% endif %}
 				{% if result.customer_name %}
 					<div>
-						<dt>{{ _("Client") }}</dt>
+						<dt>{{ _(result.party_label or "Client") }}</dt>
 						<dd>{{ result.customer_name|e }}</dd>
 					</div>
 				{% endif %}
@@ -270,9 +270,9 @@
 						<dd>{{ result.document_date_display|e }}</dd>
 					</div>
 				{% endif %}
-				{% if result.grand_total_display %}
+				{% if result.grand_total_display and result.show_total %}
 					<div>
-						<dt>{{ _("Total TTC") }}</dt>
+						<dt>{{ _(result.total_label or "Total TTC") }}</dt>
 						<dd>{{ result.grand_total_display|e }}</dd>
 					</div>
 				{% endif %}

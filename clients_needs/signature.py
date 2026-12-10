@@ -25,12 +25,17 @@ from urllib.parse import quote
 
 import frappe
 from frappe import _
-from frappe.utils import cstr, flt, format_datetime, formatdate, fmt_money, get_url, now_datetime
+from frappe.utils import cstr, flt, format_datetime, formatdate, fmt_money, get_url, getdate, now_datetime
 from markupsafe import Markup, escape
 
 SIGNATURE_DOCTYPE = "HW Document Signature"
 PROFILE_SIGN_DOCTYPE = "Profile Sign"
-SIGNED_DOCTYPES = ("Sales Invoice", "Quotation")
+SIGNED_DOCTYPES = ("Sales Invoice", "Quotation", "Travel Request")
+DOCUMENT_TYPE_LABELS = {
+	"Sales Invoice": "Facture de vente",
+	"Quotation": "Devis",
+	"Travel Request": "Demande de déplacement",
+}
 TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 ALGORITHM = "HMAC-SHA256"
 
@@ -70,13 +75,66 @@ def _snapshot_customer(doc):
 	return doc.get("customer")
 
 
+def _serialize(payload: dict) -> str:
+	return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _travel_request_payload(doc) -> dict:
+	itinerary = [
+		{
+			"travel_from": cstr(row.get("travel_from")),
+			"travel_to": cstr(row.get("travel_to")),
+			"mode_of_travel": cstr(row.get("mode_of_travel")),
+			"meal_preference": cstr(row.get("meal_preference")),
+			"departure_date": cstr(row.get("departure_date")),
+			"arrival_date": cstr(row.get("arrival_date")),
+			"travel_advance_required": 1 if row.get("travel_advance_required") else 0,
+			"advance_amount": _number(row.get("advance_amount")),
+			"lodging_required": 1 if row.get("lodging_required") else 0,
+			"preferred_area_for_lodging": cstr(row.get("preferred_area_for_lodging")),
+			"check_in_date": cstr(row.get("check_in_date")),
+			"check_out_date": cstr(row.get("check_out_date")),
+		}
+		for row in doc.get("itinerary") or []
+	]
+
+	costings = [
+		{
+			"expense_type": cstr(row.get("expense_type")),
+			"sponsored_amount": _number(row.get("sponsored_amount")),
+			"funded_amount": _number(row.get("funded_amount")),
+			"total_amount": _number(row.get("total_amount")),
+		}
+		for row in doc.get("costings") or []
+	]
+
+	return {
+		"document_type": "Travel Request",
+		"document_name": cstr(doc.get("name")),
+		"company": cstr(doc.get("company")),
+		"employee": cstr(doc.get("employee")),
+		"employee_name": cstr(doc.get("employee_name")),
+		"travel_type": cstr(doc.get("travel_type")),
+		"travel_funding": cstr(doc.get("travel_funding")),
+		"purpose_of_travel": cstr(doc.get("purpose_of_travel")),
+		"description": cstr(doc.get("description")),
+		"details_of_sponsor": cstr(doc.get("details_of_sponsor")),
+		"other_details": cstr(doc.get("other_details")),
+		"itinerary": itinerary,
+		"costings": costings,
+	}
+
+
 def canonical_payload(doc) -> str:
 	"""Build the canonical JSON payload that is signed for a document.
 
-	Only commercial / identity fields are included. Fields that legitimately
-	change after signature (docstatus, outstanding amount, payment status,
-	modified timestamp, etc.) are deliberately excluded.
+	Only commercial / identity / trip fields are included. Fields that
+	legitimately change after signature (docstatus, outstanding amount, payment
+	status, modified timestamp, etc.) are deliberately excluded.
 	"""
+	if doc.doctype == "Travel Request":
+		return _serialize(_travel_request_payload(doc))
+
 	items = []
 	for row in doc.get("items") or []:
 		items.append(
@@ -120,7 +178,7 @@ def canonical_payload(doc) -> str:
 		"taxes": taxes,
 	}
 
-	return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+	return _serialize(payload)
 
 
 def _get_secret() -> bytes:
@@ -145,15 +203,40 @@ def reference_key(doctype: str, name: str) -> str:
 	return f"{doctype}::{name}"
 
 
+def _document_party_name(doc):
+	"""Name of the customer or employee shown on the verification page."""
+	if doc.doctype == "Travel Request":
+		return doc.get("employee_name") or doc.get("employee")
+
+	return doc.get("customer_name")
+
+
+def _document_total(doc):
+	"""Amount shown on the verification page, if the doctype has one."""
+	if doc.doctype == "Travel Request":
+		return sum(flt(row.get("total_amount")) for row in doc.get("costings") or [])
+
+	return flt(doc.get("grand_total"))
+
+
+def _document_date(doc):
+	value = doc.get("posting_date") or doc.get("transaction_date")
+	if value:
+		return value
+
+	creation = doc.get("creation")
+	return getdate(creation) if creation else None
+
+
 def _snapshot_values(doc) -> dict:
 	return {
 		"company": doc.get("company"),
 		"customer": _snapshot_customer(doc),
-		"customer_name": doc.get("customer_name"),
+		"customer_name": _document_party_name(doc),
 		"currency": doc.get("currency"),
-		"document_date": doc.get("posting_date") or doc.get("transaction_date"),
+		"document_date": _document_date(doc),
 		"document_docstatus": doc.get("docstatus") or 0,
-		"grand_total": flt(doc.get("grand_total")),
+		"grand_total": _document_total(doc),
 	}
 
 
@@ -530,19 +613,34 @@ def verification_block_html(doc) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _document_type_label(doctype: str) -> str:
+	return _(DOCUMENT_TYPE_LABELS.get(doctype, doctype))
+
+
+def _document_display_labels(doctype: str):
+	if doctype == "Travel Request":
+		return _("Employé"), _("Total estimé")
+
+	return _("Client"), _("Total TTC")
+
+
 def _base_result(sig) -> dict:
 	currency = sig.currency
 	total = flt(sig.grand_total)
+	party_label, total_label = _document_display_labels(sig.reference_type)
 
 	return {
 		"status": "invalid",
 		"document_type": sig.reference_type,
-		"document_type_label": _(sig.reference_type),
+		"document_type_label": _document_type_label(sig.reference_type),
 		"document_name": sig.reference_name,
 		"company": sig.company or "",
 		"customer_name": sig.customer_name or sig.customer or "",
+		"party_label": party_label,
 		"currency": currency or "",
 		"grand_total": total,
+		"total_label": total_label,
+		"show_total": total != 0 or sig.reference_type != "Travel Request",
 		"grand_total_display": fmt_money(total, currency=currency) if currency else fmt_money(total),
 		"document_date": cstr(sig.document_date),
 		"document_date_display": formatdate(sig.document_date, "dd/MM/yyyy") if sig.document_date else "",
