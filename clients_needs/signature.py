@@ -579,7 +579,7 @@ def verification_block_html(doc) -> str:
 		{signature_header}
 		<table style="width: 100%; border-collapse: collapse;">
 			<tr>
-				<td style="width: 100px; vertical-align: middle; padding-right: 10px;">
+				<td style="min-width: 100px; vertical-align: middle; padding-right: 10px;">
 					<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
 				</td>
 				<td style="vertical-align: middle; font-size: 9px; line-height: 1.4; color: #374151;">
