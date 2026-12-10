@@ -551,7 +551,7 @@ def verification_block_html(doc) -> str:
 			else ""
 		)
 		designation_html = (
-			f'<div style="font-size: 9px; color: #4b5563;">{signer_designation}</div>'
+			f'<div style="font-size: 11px; color: #4b5563;">{signer_designation}</div>'
 			if signer_designation
 			else ""
 		)
@@ -583,7 +583,7 @@ def verification_block_html(doc) -> str:
 					<img src="{qr}" alt="QR code de vérification" style="display: block; width: 88px; height: 88px;">
 				</td>
 				<td style="vertical-align: middle; font-size: 9px; line-height: 1.4; color: #374151;">
-					<div style="font-size: 10px; font-weight: 700; color: #111827; margin-bottom: 2px;">
+					<div style="font-size: 9px; font-weight: 700; color: #111827; margin-bottom: 2px;">
 						DOCUMENT SIGNÉ NUMÉRIQUEMENT
 					</div>
 					<div>Scannez ce QR code pour vérifier l'authenticité de ce document.</div>
